@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>港科大（广州）选题表</title>
+<title>港科大（广州）选题看板</title>
 <!-- 港科大（广州）公众号选题看板：单文件 HTML，本地 localStorage 打底 + 可选云端同步（Supabase / LeanCloud / 通用 REST），编辑需密码解锁 -->
 <style>
 :root{
@@ -238,7 +238,7 @@ body.readonly [data-need-edit]{display:none !important}
       <svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15.5H6.5A2.5 2.5 0 0 0 4 21V5.5z" stroke="#fff" stroke-width="1.8"/><path d="M8 8h8M8 12h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
     </div>
     <div>
-      <h1>港科大（广州）选题表</h1>
+      <h1>港科大（广州）选题看板</h1>
       <div class="sub">四平台排期 · 备选选题池 · 一稿多投</div>
     </div>
     <div class="hd-right">
@@ -915,7 +915,7 @@ function publishStatic() {
   var payload = makePubPayload(ts);
   var html;
   try { html = buildPublishHtml(payload); } catch (e) { toast("生成发布版失败：" + e.message); return; }
-  var ok = downloadTextFile("港科大广州选题表_发布版_" + stampName() + ".html", html, "text/html;charset=utf-8");
+  var ok = downloadTextFile("港科大广州选题看板_发布版_" + stampName() + ".html", html, "text/html;charset=utf-8");
   pub.loaded = true; pub.publishedAt = ts; pub.editorHash = payload.editorHash; pub.sig = payload.sig;
   cloud.localAt = ts; cloud.hasPub = true; saveMeta();
   setModeUI(); updatePubStatus();
@@ -2341,7 +2341,7 @@ function exportXlsx() {
       { name: "备选选题池", rows: poolXlsxRows(pool), widths: [8, 46, 12, 18, 10, 34, 30, 30, 16] }
     ];
     var bytes = buildXlsx(sheets);
-    downloadBlob(bytes, "港科大广州选题表_" + ws.replace(/-/g, "") + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    downloadBlob(bytes, "港科大广州选题看板_" + ws.replace(/-/g, "") + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     toast("已导出 Excel：" + weekPairs.length + " 条本周排期 + " + allDated.length + " 条全部排期 + " + pool.length + " 条备选");
   } catch (err) {
     toast("导出 Excel 失败：" + err.message);
