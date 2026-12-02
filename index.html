@@ -545,10 +545,10 @@ body.readonly [data-need-edit]{display:none !important}
 <script>
 "use strict";
 /* ================= 数据层 ================= */
-var LS_KEY = "wb_hkustgz_topics_v1";
-var LS_DRAFT = "wb_hkustgz_topics_draft";
+var LS_KEY = "wb_hkustgz_topics_v2";   /* v2：多人协同上线后整体升版，作废所有旧版浏览器缓存，强制从云端最新开始 */
+var LS_DRAFT = "wb_hkustgz_topics_draft_v2";
 var LS_CFG = "wb_hkustgz_cloud_cfg_v1";
-var LS_META = "wb_hkustgz_meta_v1";
+var LS_META = "wb_hkustgz_meta_v2";
 var CHANNELS = ["学校官微", "视频号", "小红书", "海媒", "官网"];
 var STATUSES = ["备选", "待准备", "进行中", "已发布"];
 /* 四个排期板块：共用一个备选池，同一条选题可同时排到多个平台（一稿多投） */
@@ -1138,7 +1138,7 @@ function cloudWrite(payload, pass) {
    2. 删除不留「缺席」而是留墓碑（tombstone）：删除时记录 {id: 删除时间}，
       合并时墓碑比对方条目新 → 尊重删除；否则视为对方新增 → 恢复回来；
    3. 推送前先拉云端做合并，把合并结果写回去——先后改不同条目，谁的都不会丢。 */
-var LS_TOMB = "wb_hkustgz_deleted_v1";
+var LS_TOMB = "wb_hkustgz_deleted_v2";
 var tomb = {};
 function loadTomb() {
   try { tomb = JSON.parse(localStorage.getItem(LS_TOMB) || "{}") || {}; } catch (e) { tomb = {}; }
@@ -1233,6 +1233,10 @@ function pullCloud(silent) {
       } else {
         state.entries = rec.data.entries;
         migrateAll();
+        /* 整份替换后也要把云端墓碑并进来，防止后续合并把别人删掉的条目复活 */
+        var rt0 = rec.deleted || {};
+        for (var tk in rt0) { if (!(tk in tomb) || rt0[tk] > (tomb[tk] || 0)) tomb[tk] = rt0[tk]; }
+        saveTomb();
         cloud.freshLocal = false;
         saveLocalOnly();
         cloud.lastSyncAt = rec.updatedAt;
