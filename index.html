@@ -582,6 +582,8 @@ function loadEntries() {
    幂等：已有 schedules 的条目只补齐缺的字段，不动内容。旧字段 date/slot 保留为镜像，方便历史兼容。 */
 function migrateEntry(e) {
   if (!e || typeof e !== "object") return;
+  /* ts = 条目级毫秒时间戳，多人合并时「谁后改谁生效」的依据；老数据没有就补 0 */
+  if (typeof e.ts !== "number") e.ts = 0;
   if (!Array.isArray(e.schedules)) {
     e.schedules = [];
     if (e.date) {
@@ -972,7 +974,7 @@ function cloudGetUrl() {
 }
 function normGithub(j) {
   if (!j || !Array.isArray(j.entries)) return null;
-  return { data: { entries: j.entries }, passHash: j.editorHash || "", updatedAt: +(j.publishedAt || 0), updatedBy: j.editor || "" };
+  return { data: { entries: j.entries }, passHash: j.editorHash || "", updatedAt: +(j.publishedAt || 0), updatedBy: j.editor || "", deleted: (j.deleted && typeof j.deleted === "object" && !Array.isArray(j.deleted)) ? j.deleted : {} };
 }
 function utf8B64(s) {
   try { return btoa(unescape(encodeURIComponent(s))); } catch (e) { /* 老浏览器兜底 */ }
@@ -1076,7 +1078,8 @@ function cloudWrite(payload, pass) {
       content: utf8B64(JSON.stringify({
         v: 1, publishedAt: payload.updatedAt,
         editorHash: payload.passHash || "", editor: payload.updatedBy || "",
-        sig: dataSig(), entries: payload.data.entries
+        sig: dataSig(), entries: payload.data.entries,
+        deleted: payload.data.deleted || {}
       })),
       branch: br
     };
@@ -1127,6 +1130,79 @@ function cloudWrite(payload, pass) {
   });
 }
 
+/* ================= 多人协同合并层（按选题 ID 合并） =================
+   背景：多人各自用编辑版，云端只有一份 board.json，以前 push 是「整份覆盖」，
+   两人同时改会互相吃掉对方的数据。现在的策略：
+   1. 每条选题带 ts（毫秒时间戳）：同一条两侧都有改动时，后改的一方整体生效，
+      旧一方独有的平台排期仍会补进来（一稿多投互补，谁排的其他平台都不丢）；
+   2. 删除不留「缺席」而是留墓碑（tombstone）：删除时记录 {id: 删除时间}，
+      合并时墓碑比对方条目新 → 尊重删除；否则视为对方新增 → 恢复回来；
+   3. 推送前先拉云端做合并，把合并结果写回去——先后改不同条目，谁的都不会丢。 */
+var LS_TOMB = "wb_hkustgz_deleted_v1";
+var tomb = {};
+function loadTomb() {
+  try { tomb = JSON.parse(localStorage.getItem(LS_TOMB) || "{}") || {}; } catch (e) { tomb = {}; }
+  if (typeof tomb !== "object" || Array.isArray(tomb)) tomb = {};
+}
+function saveTomb() {
+  /* 墓碑按时间留最近 400 条，防止无限膨胀 */
+  var ids = Object.keys(tomb), i;
+  if (ids.length > 400) {
+    ids.sort(function (a, b) { return (tomb[a] || 0) - (tomb[b] || 0); });
+    for (i = 0; i < ids.length - 400; i++) delete tomb[ids[i]];
+  }
+  try { localStorage.setItem(LS_TOMB, JSON.stringify(tomb)); } catch (e) { /* ignore */ }
+}
+function markDeleted(id) {
+  if (!id) return;
+  tomb[id] = Date.now();
+  saveTomb();
+}
+function mergeOne(l, r) {
+  var lt = +l.ts || 0, rt = +r.ts || 0;
+  var win = rt > lt ? r : l, lose = rt > lt ? l : r;
+  var m = JSON.parse(JSON.stringify(win));
+  if (!Array.isArray(m.schedules)) m.schedules = [];
+  var have = {}, i, s;
+  for (i = 0; i < m.schedules.length; i++) if (m.schedules[i] && m.schedules[i].platform) have[m.schedules[i].platform] = true;
+  if (Array.isArray(lose.schedules)) {
+    for (i = 0; i < lose.schedules.length; i++) {
+      s = lose.schedules[i];
+      if (s && s.platform && !have[s.platform]) { m.schedules.push(JSON.parse(JSON.stringify(s))); have[s.platform] = true; }
+    }
+  }
+  m.ts = Math.max(lt, rt);
+  syncLegacy(m);
+  return m;
+}
+function mergeEntries(localArr, remoteArr, remoteTomb) {
+  var out = [], lmap = {}, rmap = {}, seen = {}, i, e, k;
+  var rtomb = remoteTomb || {};
+  /* 先归一化（补 ts / schedules / 镜像字段，均幂等），保证合并结果形状一致且幂等 */
+  for (i = 0; i < localArr.length; i++) { e = localArr[i]; if (e && e.id) { migrateEntry(e); lmap[e.id] = e; } }
+  for (i = 0; i < remoteArr.length; i++) { e = remoteArr[i]; if (e && e.id) { migrateEntry(e); rmap[e.id] = e; } }
+  /* 墓碑两侧合并：谁记录的删除时间新用谁 */
+  var merged = {};
+  for (k in tomb) if (tomb.hasOwnProperty(k)) merged[k] = tomb[k] || 0;
+  for (k in rtomb) if (rtomb.hasOwnProperty(k)) merged[k] = Math.max(merged[k] || 0, rtomb[k] || 0);
+  /* 先按本机顺序走一遍，保住本机的排序 */
+  for (i = 0; i < localArr.length; i++) {
+    e = localArr[i];
+    if (!e || !e.id || seen[e.id]) continue;
+    seen[e.id] = 1;
+    if (rmap[e.id]) { out.push(mergeOne(e, rmap[e.id])); continue; }
+    /* 本机有、云端没有：云端在我最后一次编辑之后删了它 → 尊重云端删除，否则视为本机新增 */
+    if ((rtomb[e.id] || 0) > (+e.ts || 0)) continue;
+    out.push(e);
+  }
+  /* 云端独有条目：本机最近删过就保持删除，否则并入 */
+  for (k in rmap) if (rmap.hasOwnProperty(k) && !seen[k]) {
+    if ((merged[k] || 0) > (+rmap[k].ts || 0)) continue;
+    out.push(rmap[k]);
+  }
+  return { entries: out, tomb: merged };
+}
+
 function pullCloud(silent) {
   if (!cloudEnabled()) return Promise.resolve(null);
   cloud.busy = true;
@@ -1139,18 +1215,31 @@ function pullCloud(silent) {
     cloud.remoteUpdatedAt = rec.updatedAt;
     if (rec.updatedBy) cloud.editor = rec.updatedBy;
     saveMeta();
-    /* 本机编辑版：本机就是唯一真相，绝不用云端旧版覆盖本机（否则「改了但没传上去」会直接丢改动）。
-       同事打开的只读页才按时间戳取最新。 */
+    /* 本机编辑版：绝不整份覆盖本机。云端有他人改动时按选题条目合并（本机改动全保留），
+       只读页才按时间戳整份取最新。 */
     var ownEditor = !!(window.PUB_FORCE_STATIC && !window.PUB_DATA);
-    if ((!ownEditor || cloud.freshLocal) && rec.updatedAt && rec.updatedAt > Math.max(cloud.lastSyncAt || 0, cloud.localAt || 0) && rec.data && Array.isArray(rec.data.entries)) {
-      state.entries = rec.data.entries;
-      migrateAll();
-      cloud.freshLocal = false;
-      saveLocalOnly();
-      cloud.lastSyncAt = rec.updatedAt;
-      saveMeta();
-      refreshAll();
-      if (!silent) toast("已同步到云端最新版本");
+    if (rec.updatedAt && rec.updatedAt > Math.max(cloud.lastSyncAt || 0, cloud.localAt || 0) && rec.data && Array.isArray(rec.data.entries)) {
+      if (ownEditor && !cloud.freshLocal) {
+        var mres = mergeEntries(state.entries, rec.data.entries, rec.deleted || {});
+        state.entries = mres.entries;
+        tomb = mres.tomb; saveTomb();
+        migrateAll();
+        saveLocalOnly();
+        cloud.lastSyncAt = rec.updatedAt;
+        saveMeta();
+        /* 弹窗开着时不刷新界面（避免打断输入），关窗时 closeModal 会统一 refreshAll */
+        if (!document.getElementById("mask").classList.contains("show")) refreshAll();
+        schedulePush(); /* 把合并结果写回云端，其他同事也能看到 */
+      } else {
+        state.entries = rec.data.entries;
+        migrateAll();
+        cloud.freshLocal = false;
+        saveLocalOnly();
+        cloud.lastSyncAt = rec.updatedAt;
+        saveMeta();
+        refreshAll();
+        if (!silent) toast("已同步到云端最新版本");
+      }
     }
     cloud.status = "ok";
     setSyncUI("ok", "云端已同步 · " + nowHM());
@@ -1178,31 +1267,31 @@ function pullCloud(silent) {
   });
 }
 
-function pushCloud() {
+function pushCloud(retryDepth) {
   if (!cloudEnabled() || !auth.editable) return Promise.resolve();
   cloud.busy = true;
   setSyncUI("busy", "正在同步…");
-  /* 推送前先看一眼：别人是不是已经改过（避免覆盖）。
-     注意要跟「本机最后一次改动时间」比较——只用 lastSyncAt 会把本机刚改的内容误判成落后，直接丢掉。 */
+  /* 推送前先拉云端按条合并：同事新加/改过的条目并入，本机改动也全部保留，
+     然后把合并结果写回去。整份覆盖的日子结束了。 */
   return cloudRead().then(function (rec) {
-    var remoteNewer = !!(rec && rec.updatedAt && rec.data && Array.isArray(rec.data.entries)
-      && rec.updatedAt > Math.max(cloud.lastSyncAt || 0, cloud.localAt || 0));
-    if (remoteNewer) {
-      cloud.busy = false;
-      state.entries = rec.data.entries;
+    var didMerge = false;
+    if (rec && rec.updatedAt && rec.data && Array.isArray(rec.data.entries)
+      && rec.updatedAt > Math.max(cloud.lastSyncAt || 0, cloud.localAt || 0)) {
+      var res = mergeEntries(state.entries, rec.data.entries, rec.deleted || {});
+      state.entries = res.entries;
+      tomb = res.tomb; saveTomb();
       migrateAll();
       saveLocalOnly();
       cloud.lastSyncAt = rec.updatedAt; cloud.remoteUpdatedAt = rec.updatedAt;
       if (rec.updatedBy) cloud.editor = rec.updatedBy;
       saveMeta(); refreshAll(); setModeUI();
-      setSyncUI("ok", "云端已同步 · " + nowHM());
-      toast("云端有更新的版本（" + (rec.updatedBy || "他人") + "改过），已为你刷新，请重新修改");
-      return false;
+      didMerge = true;
+      toast("检测到云端有他人改动，已按选题合并（你的修改全部保留），正在写回…");
     }
     var ts = Date.now();
     return sha256hex(auth.pass || "").then(function (h) {
       var payload = {
-        data: { entries: state.entries },
+        data: { entries: state.entries, deleted: tomb },
         updatedAt: ts,
         updatedBy: cloud.cfg.editor || "",
         passHash: cloud.passHash || h
@@ -1210,14 +1299,24 @@ function pushCloud() {
       return cloudWrite(payload, auth.pass || "");
     }).then(function () {
       cloud.busy = false;
+      pushCloud._retry = 0;
       cloud.lastSyncAt = ts; cloud.remoteUpdatedAt = ts; cloud.status = "ok";
       cloud.editor = cloud.cfg.editor || cloud.editor;
       saveMeta();
-      setSyncUI("ok", "云端已同步 · " + nowHM());
+      setSyncUI("ok", "云端已同步" + (didMerge ? "（含合并）" : "") + " · " + nowHM());
       return true;
     });
   }).catch(function (err) {
     cloud.busy = false;
+    var m = String((err && err.message) || err);
+    /* 409 = 推送瞬间云端又被别人更新了：自动重试合并，最多重试 2 次 */
+    if (/冲突|409/.test(m) && (retryDepth || 0) < 2) {
+      pushCloud._retry = (retryDepth || 0) + 1;
+      setSyncUI("busy", "云端刚有新改动，正在重试合并…");
+      return new Promise(function (res) { setTimeout(res, 1200); }).then(function () {
+        return pushCloud(pushCloud._retry);
+      });
+    }
     cloud.status = "err";
     setSyncUI("err", "云端未连接 · 本地已保存");
     toast("同步到云端失败：" + err.message);
@@ -1253,7 +1352,10 @@ function bootAutoPush(rec) {
   try {
     same = !!(rec && rec.data && JSON.stringify(rec.data.entries) === JSON.stringify(state.entries));
   } catch (e) { same = false; }
-  if (!same && rt > 0) toast("本机与线上内容不一致；若以本机为准，点顶部「立即上传本机数据」");
+  if (!same && rt > 0) {
+    /* 云端有本机没见过的改动：pushCloud 会先按条合并再写回，本机与同事的改动都不会丢 */
+    manualPush();
+  }
 }
 
 /* ================= 权限层 ================= */
@@ -1434,6 +1536,7 @@ function moveDay(id, dir) {
   var a = list[i], b = list[j];
   var tmp = a.s.slot; a.s.slot = b.s.slot; b.s.slot = tmp;   /* 头条/二条标签随位置互换 */
   a.e.updated = nowStamp(); b.e.updated = nowStamp();
+  a.e.ts = Date.now(); b.e.ts = a.e.ts;
   syncLegacy(a.e); syncLegacy(b.e);
   saveEntries(); refreshAll();
   toast("已调整顺序，位置标签已随位置互换");
@@ -1624,7 +1727,16 @@ function poolIndexOf(list, id) {
   return -1;
 }
 function renumberPool(list) {
-  for (var i = 0; i < list.length; i++) list[i].ord = i;
+  /* 只有 ord 真正变化的条目才打新时间戳：排序动作在合并时以「后排序者」为准，
+     同时不会把没动过的条目误标成「刚编辑过」而盖掉同事的内容修改 */
+  var now = Date.now();
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].ord !== i) {
+      list[i].ord = i;
+      list[i].ts = now;
+      list[i].updated = nowStamp();
+    }
+  }
 }
 function movePool(id, act) {
   var list = backlogEntries();
@@ -1670,6 +1782,7 @@ function unscheduleOne(id, platform, date, silent) {
   if (e.schedules.length === before) return false;
   if (!e.schedules.length) e.status = "备选";
   e.updated = nowStamp();
+  e.ts = Date.now();
   syncLegacy(e);
   if (!e.schedules.length) {
     var list = backlogEntries();
@@ -1688,6 +1801,7 @@ function unschedule(id, silent) {
   e.schedules = [];
   e.status = "备选";
   e.updated = nowStamp();
+  e.ts = Date.now();
   syncLegacy(e);
   var list = backlogEntries();
   var i = poolIndexOf(list, id);
@@ -1901,6 +2015,8 @@ function closeModal() {
   document.getElementById("mask").classList.remove("show");
   state.editingId = null;
   localStorage.removeItem(LS_DRAFT);
+  /* 后台合并可能在弹窗打开期间发生过（当时为避免打断输入没刷新），关窗时统一补一次刷新 */
+  refreshAll();
 }
 function restoreDraft() {
   try {
@@ -1958,6 +2074,7 @@ function saveFromModal() {
       e.request = document.getElementById("fReq").value.trim();
       e.opinion = document.getElementById("fOpinion").value.trim();
       e.updated = nowStamp();
+      e.ts = now;
       syncLegacy(e);
       if (hadScheds && !scheds.length) {
         var lb = backlogEntries(), pi = poolIndexOf(lb, e.id);
@@ -1974,7 +2091,7 @@ function saveFromModal() {
       note: document.getElementById("fNote").value.trim(),
       request: document.getElementById("fReq").value.trim(),
       opinion: document.getElementById("fOpinion").value.trim(),
-      created: now, updated: ""
+      created: now, updated: "", ts: now
     });
     var ne = state.entries[state.entries.length - 1];
     syncLegacy(ne);
@@ -1990,6 +2107,7 @@ function deleteEditing() {
   if (!guard()) return;
   askConfirm("删除选题", "确定删除这条选题吗？", "删除后不可恢复，如需保留请先导出备份。", function () {
     state.entries = state.entries.filter(function (e) { return e.id !== id; });
+    markDeleted(id); /* 留墓碑：多人合并时不会被同事那边的旧数据复活 */
     saveEntries();
     closeModal();
     refreshAll();
@@ -2459,6 +2577,7 @@ function init() {
   state.weekStart = mondayOf(todayStr());
   loadCfg();
   loadEntries();
+  loadTomb();
   /* 恢复上次选中的平台标签 */
   try {
     var savedPt = localStorage.getItem(LS_TAB);
@@ -2488,6 +2607,7 @@ function init() {
   document.getElementById("btnClear").addEventListener("click", function () {
     if (!guard()) return;
     askConfirm("清空全部数据", "确定清空全部选题记录（含历史周）吗？", "此操作不可恢复！建议先「导出备份」。", function () {
+      for (var ci = 0; ci < state.entries.length; ci++) markDeleted(state.entries[ci].id); /* 全部留墓碑，防止被云端旧数据复活 */
       state.entries = [];
       saveEntries();
       refreshAll();
@@ -2537,6 +2657,7 @@ function init() {
       for (var i = 0; i < arr.length; i++) if (arr[i].date === dt) arr[i].done = true;
       e.status = "已发布";
       e.updated = nowStamp();
+      e.ts = Date.now();
       syncLegacy(e);
       saveEntries(); refreshAll();
       toast("已标记发布：" + (PLATFORM_NAME[pt] || pt) + " " + dt);
@@ -2585,6 +2706,8 @@ function init() {
         var pt = state.platform;
         e.schedules.push({ platform: pt, date: addDays(state.weekStart, 6), slot: "", overseas: pt === "overseas" ? "" : "", done: false });
         if (e.status === "备选") e.status = "待准备";
+        e.updated = nowStamp();
+        e.ts = Date.now();
         syncLegacy(e);
         saveEntries(); refreshAll();
         toast("已暂排到" + PLATFORM_NAME[pt] + " " + e.date.slice(5) + "（周日），点击卡片可改日期和平台");
