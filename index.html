@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>港科大（广州）公众号选题看板</title>
+<title>港科大（广州）选题表</title>
 <!-- 港科大（广州）公众号选题看板：单文件 HTML，本地 localStorage 打底 + 可选云端同步（Supabase / LeanCloud / 通用 REST），编辑需密码解锁 -->
 <style>
 :root{
@@ -77,6 +77,18 @@ header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdro
 .section-title{display:flex;align-items:center;gap:8px;margin:20px 0 10px}
 .section-title h2{font-size:16px;color:var(--pri)}
 .section-title .tip{font-size:12px;color:var(--tx3)}
+/* 平台标签页 */
+.ptabs{display:flex;gap:6px;margin:22px 0 0;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.ptab{flex:none;border:1px solid var(--line);background:#fff;color:var(--tx2);border-radius:10px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;min-height:40px}
+.ptab.on{background:var(--pri);border-color:var(--pri);color:#fff}
+/* 编辑弹窗里的排期行 */
+.sched-row{display:flex;gap:6px;align-items:center;background:var(--gray-bg);border:1px solid var(--line);border-radius:10px;padding:6px;margin-bottom:6px;flex-wrap:wrap}
+.sched-row select,.sched-row input[type=date]{border:1px solid var(--line);border-radius:8px;padding:7px 8px;font-size:15px;background:#fff;min-height:40px}
+.sched-row .fS-pt{flex:0 0 110px}
+.sched-row .fS-date{flex:1 1 130px}
+.sched-row .fS-slot{flex:0 0 90px}
+.sched-row .fS-os{flex:1 1 120px}
+.sched-row .fS-del{flex:none;color:var(--red)}
 .week-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
 .day-col{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;min-height:120px;box-shadow:var(--shadow)}
 .day-col.is-today{border-color:var(--acc);box-shadow:0 0 0 2px var(--blue-bg)}
@@ -226,8 +238,8 @@ body.readonly [data-need-edit]{display:none !important}
       <svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15.5H6.5A2.5 2.5 0 0 0 4 21V5.5z" stroke="#fff" stroke-width="1.8"/><path d="M8 8h8M8 12h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
     </div>
     <div>
-      <h1>港科大（广州）公众号选题看板</h1>
-      <div class="sub">本周排期 · 备选选题池 · 历史周记录</div>
+      <h1>港科大（广州）选题表</h1>
+      <div class="sub">四平台排期 · 备选选题池 · 一稿多投</div>
     </div>
     <div class="hd-right">
       <span class="sync-dot" id="syncDot"><i></i><span id="syncTxt">本地存储</span></span>
@@ -326,10 +338,18 @@ body.readonly [data-need-edit]{display:none !important}
     <div class="chart-card"><h3>本周责任单位 TOP5</h3><div id="chartUnit"></div></div>
   </section>
 
+  <!-- 平台标签页：四块共用备选池，一次只看一块 -->
+  <div class="ptabs" id="ptabs">
+    <button class="ptab on" data-pt="wechat">微信公众号</button>
+    <button class="ptab" data-pt="xhs">小红书</button>
+    <button class="ptab" data-pt="overseas">海媒</button>
+    <button class="ptab" data-pt="web">官网</button>
+  </div>
+
   <!-- 本周排期 -->
   <div class="section-title">
-    <h2>本周选题排期（周一至周日）</h2>
-    <span class="tip">卡片 ↑ ↓ 可调整当天头条/二条顺序 · 点击卡片编辑详情</span>
+    <h2 id="ptTitle">微信公众号 · 本周排期（周一至周日）</h2>
+    <span class="tip">卡片 ↑ ↓ 可调整当天顺序 · 点击卡片编辑详情 · 同一题目可在不同平台标签下各排一次</span>
   </div>
   <section class="week-grid" id="weekGrid"></section>
 
@@ -355,10 +375,6 @@ body.readonly [data-need-edit]{display:none !important}
     </h3>
     <div class="fgrid">
       <div class="f-item">
-        <label>发布日期（备选可留空）</label>
-        <input type="date" id="fDate">
-      </div>
-      <div class="f-item">
         <label>状态</label>
         <select id="fStatus">
           <option value="备选">备选（未定档期）</option>
@@ -367,25 +383,19 @@ body.readonly [data-need-edit]{display:none !important}
           <option value="已发布">已发布</option>
         </select>
       </div>
-      <div class="f-item full">
-        <label>内容 / 题目 *</label>
-        <textarea id="fTitle" rows="2" placeholder="选题题目或内容概述"></textarea>
-      </div>
-      <div class="f-item">
-        <label>发布位置</label>
-        <select id="fSlot">
-          <option value="">未定</option>
-          <option>头条</option>
-          <option>二条</option>
-          <option>三条</option>
-          <option>四条</option>
-          <option>其他</option>
-        </select>
-      </div>
       <div class="f-item">
         <label>责任单位</label>
         <input type="text" id="fUnit" list="unitList" placeholder="如 CMA / PAD / SEE">
         <datalist id="unitList"></datalist>
+      </div>
+      <div class="f-item full">
+        <label>内容 / 题目 *</label>
+        <textarea id="fTitle" rows="2" placeholder="选题题目或内容概述"></textarea>
+      </div>
+      <div class="f-item full">
+        <label>排期（可加多行＝一稿多平台；备选可不填）</label>
+        <div id="fScheds"></div>
+        <button class="btn sm" id="btnAddSched" type="button" style="margin-top:8px">+ 加一条排期</button>
       </div>
       <div class="f-item full">
         <label>发布渠道（可多选）</label>
@@ -541,7 +551,17 @@ var LS_CFG = "wb_hkustgz_cloud_cfg_v1";
 var LS_META = "wb_hkustgz_meta_v1";
 var CHANNELS = ["学校官微", "视频号", "小红书", "海媒", "官网"];
 var STATUSES = ["备选", "待准备", "进行中", "已发布"];
-var state = { entries: [], weekStart: null, editingId: null, confirmFn: null, dragId: null };
+/* 四个排期板块：共用一个备选池，同一条选题可同时排到多个平台（一稿多投） */
+var PLATFORMS = [
+  { key: "wechat", name: "微信公众号" },
+  { key: "xhs", name: "小红书" },
+  { key: "overseas", name: "海媒" },
+  { key: "web", name: "官网" }
+];
+var PLATFORM_NAME = { wechat: "微信公众号", xhs: "小红书", overseas: "海媒", web: "官网" };
+var OVERSEAS_OPTS = ["Facebook", "Instagram", "LinkedIn", "X（Twitter）", "YouTube", "其他"];
+var LS_TAB = "wb_hkustgz_tab_v1";
+var state = { entries: [], weekStart: null, editingId: null, confirmFn: null, dragId: null, platform: "wechat" };
 var cloud = { cfg: null, status: "off", remoteUpdatedAt: 0, lastSyncAt: 0, editor: "", passHash: "", _id: "", busy: false, timer: null, localAt: 0, hasPub: false, preferApi: false };
 var auth = { editable: false, pass: "" };
 var pub = { loaded: false, publishedAt: 0, editorHash: "", editor: "", sig: "" };
@@ -550,14 +570,59 @@ function loadEntries() {
   cloud.freshLocal = false;
   try {
     var raw = localStorage.getItem(LS_KEY);
-    if (raw) { state.entries = JSON.parse(raw); return; }
+    if (raw) { state.entries = JSON.parse(raw); migrateAll(); return; }
   } catch (e) { /* 损坏则重置 */ }
   state.entries = JSON.parse(JSON.stringify(SEED));
+  migrateAll();
   /* 本机从没存过数据：现在装的是示例，允许云端把它替换成真实数据 */
   cloud.freshLocal = true;
   saveEntries(false);
 }
+/* ============ 数据迁移：旧格式（单 date/slot）→ 新格式（schedules 多平台排期） ============
+   幂等：已有 schedules 的条目只补齐缺的字段，不动内容。旧字段 date/slot 保留为镜像，方便历史兼容。 */
+function migrateEntry(e) {
+  if (!e || typeof e !== "object") return;
+  if (!Array.isArray(e.schedules)) {
+    e.schedules = [];
+    if (e.date) {
+      var chs = e.channels || [];
+      var plats = [];
+      /* 渠道里明确勾了哪个非微信平台，就迁到哪个平台 */
+      if (chs.indexOf("小红书") >= 0) plats.push("xhs");
+      if (chs.indexOf("海媒") >= 0) plats.push("overseas");
+      if (chs.indexOf("官网") >= 0) plats.push("web");
+      /* 勾了学校官微/视频号，或者什么都没勾：按微信公众号处理（历史默认） */
+      if (chs.indexOf("学校官微") >= 0 || chs.indexOf("视频号") >= 0 || plats.length === 0) plats.unshift("wechat");
+      if (plats.length === 0) plats = ["wechat"];
+      for (var i = 0; i < plats.length; i++) {
+        e.schedules.push({ platform: plats[i], date: e.date, slot: e.slot || "", overseas: "", done: e.status === "已发布" });
+      }
+    }
+  }
+  for (var j = 0; j < e.schedules.length; j++) {
+    var s = e.schedules[j];
+    if (typeof s.done !== "boolean") s.done = e.status === "已发布";
+    if (!s.overseas) s.overseas = "";
+    if (!s.slot) s.slot = "";
+  }
+  syncLegacy(e);
+}
+/* 把 schedules 摘要写回旧字段 date/slot（最早排期日 / 微信位置），旧展示与导出兜底用 */
+function syncLegacy(e) {
+  var min = "", ws = null, i;
+  for (i = 0; i < e.schedules.length; i++) {
+    var s = e.schedules[i];
+    if (s.date && (!min || s.date < min)) min = s.date;
+    if (s.platform === "wechat" && !ws) ws = s;
+  }
+  e.date = min;
+  e.slot = ws ? (ws.slot || "") : "";
+}
+function migrateAll() {
+  for (var i = 0; i < state.entries.length; i++) migrateEntry(state.entries[i]);
+}
 function saveEntries(touch) {
+  migrateAll(); /* 写盘前统一迁移/同步镜像字段，保证任何入口进来的数据形状一致 */
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(state.entries));
     if (touch !== false) markSaved();
@@ -577,7 +642,9 @@ function dataSig() {
   var s = "", i, e;
   for (i = 0; i < state.entries.length; i++) {
     e = state.entries[i];
-    s += [e.id, e.date, e.status, e.title, e.unit, e.slot, (e.channels || []).join("/"),
+    var sig = [];
+    for (var j = 0; j < e.schedules.length; j++) sig.push(e.schedules[j].platform + "/" + e.schedules[j].date + "/" + e.schedules[j].slot + "/" + e.schedules[j].overseas + "/" + (e.schedules[j].done ? 1 : 0));
+    s += [e.id, sig.join("|"), e.status, e.title, e.unit, (e.channels || []).join("/"),
           e.note, e.request, e.opinion, (typeof e.ord === "number" ? e.ord : "")].join("\u0001") + "\u0002";
   }
   var h = 5381;
@@ -731,6 +798,7 @@ function applyPublished(j) {
   cloud.hasPub = true;
   if (pub.publishedAt > (cloud.localAt || 0)) {
     state.entries = j.entries;
+    migrateAll();
     saveLocalOnly();
     cloud.localAt = pub.publishedAt;
   }
@@ -845,7 +913,7 @@ function publishStatic() {
   var payload = makePubPayload(ts);
   var html;
   try { html = buildPublishHtml(payload); } catch (e) { toast("生成发布版失败：" + e.message); return; }
-  var ok = downloadTextFile("港科大广州选题看板_发布版_" + stampName() + ".html", html, "text/html;charset=utf-8");
+  var ok = downloadTextFile("港科大广州选题表_发布版_" + stampName() + ".html", html, "text/html;charset=utf-8");
   pub.loaded = true; pub.publishedAt = ts; pub.editorHash = payload.editorHash; pub.sig = payload.sig;
   cloud.localAt = ts; cloud.hasPub = true; saveMeta();
   setModeUI(); updatePubStatus();
@@ -1076,6 +1144,7 @@ function pullCloud(silent) {
     var ownEditor = !!(window.PUB_FORCE_STATIC && !window.PUB_DATA);
     if ((!ownEditor || cloud.freshLocal) && rec.updatedAt && rec.updatedAt > Math.max(cloud.lastSyncAt || 0, cloud.localAt || 0) && rec.data && Array.isArray(rec.data.entries)) {
       state.entries = rec.data.entries;
+      migrateAll();
       cloud.freshLocal = false;
       saveLocalOnly();
       cloud.lastSyncAt = rec.updatedAt;
@@ -1121,6 +1190,7 @@ function pushCloud() {
     if (remoteNewer) {
       cloud.busy = false;
       state.entries = rec.data.entries;
+      migrateAll();
       saveLocalOnly();
       cloud.lastSyncAt = rec.updatedAt; cloud.remoteUpdatedAt = rec.updatedAt;
       if (rec.updatedBy) cloud.editor = rec.updatedBy;
@@ -1299,58 +1369,81 @@ function byId(id) {
   for (var i = 0; i < state.entries.length; i++) if (state.entries[i].id === id) return state.entries[i];
   return null;
 }
-function entriesOfWeek(weekStart) {
+function entriesOfWeek(weekStart, platform) {
   var end = addDays(weekStart, 6), out = [];
   for (var i = 0; i < state.entries.length; i++) {
-    var e = state.entries[i];
-    if (e.date && e.date >= weekStart && e.date <= end) out.push(e);
+    var e = state.entries[i], arr = schedsOf(e, platform);
+    for (var j = 0; j < arr.length; j++) {
+      var s = arr[j];
+      if (s.date && s.date >= weekStart && s.date <= end) out.push({ e: e, s: s });
+    }
   }
   out.sort(function (a, b) {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    var r = slotRank(a) - slotRank(b);
+    if (a.s.date !== b.s.date) return a.s.date < b.s.date ? -1 : 1;
+    var r = slotRank(a.s.slot) - slotRank(b.s.slot);
     if (r) return r;
-    return entryIdx(a) - entryIdx(b);
+    return entryIdx(a.e) - entryIdx(b.e);
   });
   return out;
 }
-function slotRank(e) {
-  var s = e.slot || "";
+function schedsOf(e, platform) {
+  if (!Array.isArray(e.schedules)) migrateEntry(e);
+  var out = [];
+  for (var i = 0; i < e.schedules.length; i++) {
+    if (!platform || e.schedules[i].platform === platform) out.push(e.schedules[i]);
+  }
+  return out;
+}
+function slotRank(slot) {
+  var s = slot || "";
   if (!s) return 99; /* 位置未定排在最后 */
   var o = ["头条", "二条", "三条", "四条", "其他"];
   var i = o.indexOf(s);
   return i < 0 ? 50 : i;
 }
 function entryIdx(e) { return state.entries.indexOf(e); }
-function dayItems(date) {
+/* 某天某平台的排期对（entry + schedule） */
+function dayPairs(date, platform) {
   var out = [];
-  for (var i = 0; i < state.entries.length; i++) if (state.entries[i].date === date) out.push(state.entries[i]);
+  for (var i = 0; i < state.entries.length; i++) {
+    var e = state.entries[i], arr = schedsOf(e, platform);
+    for (var j = 0; j < arr.length; j++) if (arr[j].date === date) out.push({ e: e, s: arr[j] });
+  }
   out.sort(function (a, b) {
-    var r = slotRank(a) - slotRank(b);
+    var r = slotRank(a.s.slot) - slotRank(b.s.slot);
     if (r) return r;
-    return entryIdx(a) - entryIdx(b);
+    return entryIdx(a.e) - entryIdx(b.e);
   });
   return out;
 }
+function dayItems(date) {
+  var out = [], i;
+  for (i = 0; i < state.entries.length; i++) if (state.entries[i].date === date) out.push(state.entries[i]);
+  return out; /* 旧接口：仅兼容，界面已改用 dayPairs */
+}
 function moveDay(id, dir) {
+  /* 在当前平台标签内、同一天内交换上下位置，位置标签随位置互换 */
   var t = byId(id);
-  if (!t || !t.date) return;
-  var list = dayItems(t.date), i = -1;
-  for (var k = 0; k < list.length; k++) if (list[k].id === id) { i = k; break; }
+  if (!t) return;
+  var mine = schedsOf(t, state.platform);
+  if (!mine.length || !mine[0].date) return;
+  var list = dayPairs(mine[0].date, state.platform), i = -1;
+  for (var k = 0; k < list.length; k++) if (list[k].e.id === id) { i = k; break; }
   var j = i + dir;
   if (i < 0 || j < 0 || j >= list.length) return;
   var a = list[i], b = list[j];
-  var s = a.slot; a.slot = b.slot; b.slot = s;      /* 头条/二条标签随位置互换 */
-  var ia = entryIdx(a), ib = entryIdx(b);
-  state.entries[ia] = b; state.entries[ib] = a;     /* 同标签并列时也能换位 */
-  a.updated = nowStamp(); b.updated = nowStamp();
+  var tmp = a.s.slot; a.s.slot = b.s.slot; b.s.slot = tmp;   /* 头条/二条标签随位置互换 */
+  a.e.updated = nowStamp(); b.e.updated = nowStamp();
+  syncLegacy(a.e); syncLegacy(b.e);
   saveEntries(); refreshAll();
-  toast("已调整顺序，头条/二条标签已随位置互换");
+  toast("已调整顺序，位置标签已随位置互换");
 }
 function backlogEntries() {
   var out = [];
   for (var i = 0; i < state.entries.length; i++) {
     var e = state.entries[i];
-    if (!e.date) out.push(e);
+    if (!Array.isArray(e.schedules)) migrateEntry(e);
+    if (!e.schedules.length) out.push(e);
   }
   out.sort(function (a, b) {
     var ao = typeof a.ord === "number" ? a.ord : null;
@@ -1363,20 +1456,25 @@ function backlogEntries() {
   return out;
 }
 function todayItems() {
+  /* 跨平台汇总：date <= 今天、该平台排期未标记完成。返回 {e, s} 对，逾期在前 */
   var td = todayStr(), out = [];
   for (var i = 0; i < state.entries.length; i++) {
     var e = state.entries[i];
-    if (e.date && e.date <= td && e.status !== "已发布") out.push(e);
+    if (!Array.isArray(e.schedules)) migrateEntry(e);
+    for (var j = 0; j < e.schedules.length; j++) {
+      var s = e.schedules[j];
+      if (s.date && s.date <= td && !s.done) out.push({ e: e, s: s });
+    }
   }
-  out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  out.sort(function (a, b) { return a.s.date < b.s.date ? -1 : 1; });
   return out;
 }
 function weekStats(weekStart) {
-  var list = entriesOfWeek(weekStart);
-  var st = { total: list.length, done: 0, todo: 0, backlog: backlogEntries().length, channel: {}, unit: {} };
-  for (var i = 0; i < list.length; i++) {
-    var e = list[i];
-    if (e.status === "已发布") st.done++; else st.todo++;
+  var pairs = entriesOfWeek(weekStart, state.platform);
+  var st = { total: pairs.length, done: 0, todo: 0, backlog: backlogEntries().length, channel: {}, unit: {} };
+  for (var i = 0; i < pairs.length; i++) {
+    var p = pairs[i], e = p.e;
+    if (p.s.done || e.status === "已发布") st.done++; else st.todo++;
     var chs = e.channels && e.channels.length ? e.channels : ["未定"];
     for (var j = 0; j < chs.length; j++) st.channel[chs[j]] = (st.channel[chs[j]] || 0) + 1;
     var u = e.unit || "未填";
@@ -1406,34 +1504,44 @@ function renderToday() {
   var box = document.getElementById("todayList");
   var cnt = document.getElementById("todayCnt");
   cnt.textContent = list.length;
-  if (list.length === 0) { cnt.className = "cnt zero"; box.innerHTML = '<div class="t-empty">没有逾期或今日待发布的选题，一切就绪。</div>'; return; }
+  if (list.length === 0) { cnt.className = "cnt zero"; box.innerHTML = '<div class="t-empty">没有逾期或今日待发布的排期，一切就绪。</div>'; return; }
   cnt.className = "cnt";
   var h = "";
   for (var i = 0; i < list.length; i++) {
-    var e = list[i];
-    var overdue = e.date < td;
-    h += '<div class="t-item ' + (overdue ? "overdue" : "slash-today") + '" data-id="' + e.id + '">'
-      + '<span class="t-date">' + (overdue ? "逾期 " : "今天 ") + esc(e.date.slice(5)) + "</span>"
+    var p = list[i], e = p.e, s = p.s;
+    var overdue = s.date < td;
+    h += '<div class="t-item ' + (overdue ? "overdue" : "slash-today") + '" data-id="' + e.id + '" data-date="' + s.date + '">'
+      + '<span class="t-date">' + (overdue ? "逾期 " : "今天 ") + esc(s.date.slice(5)) + "</span>"
       + '<div class="t-main"><div class="t-title">' + esc(e.title) + "</div>"
-      + '<div class="t-meta">' + esc(e.unit || "未填单位") + " · " + esc(e.slot || "位置未定") + " · " + statusBadge(e.status) + "</div></div>"
+      + '<div class="t-meta">' + ptChip(s.platform, s.overseas) + " · " + esc(e.unit || "未填单位") + " · " + esc(s.slot || "位置未定") + " · " + statusBadge(e.status) + "</div></div>"
       + '<div class="t-act">'
       + '<button class="btn sm" data-act="view" data-id="' + e.id + '">查看</button>'
-      + '<button class="btn sm pri" data-need-edit data-act="publish" data-id="' + e.id + '">标记已发布</button>'
-      + (editable ? '<button class="btn xs" data-need-edit data-act="unschedule" data-id="' + e.id + '" title="清空日期，退回备选池末尾">退回备选</button>' : "")
+      + '<button class="btn sm pri" data-need-edit data-act="pubone" data-id="' + e.id + '" data-date="' + s.date + '" data-pt="' + s.platform + '">标记已发</button>'
+      + (editable ? '<button class="btn xs" data-need-edit data-act="unschedule" data-id="' + e.id + '" data-pt="' + s.platform + '" data-date="' + s.date + '" title="移除这条平台的排期（其他平台排期不受影响）">退回备选</button>' : "")
       + "</div></div>";
   }
   box.innerHTML = h;
 }
 
+/* 平台小标签（今天要处理里区分这是哪个平台的排期） */
+function ptChip(platform, overseas) {
+  var map = { wechat: ["#2E7CF6", "#EAF2FF"], xhs: ["#E6455A", "#FDECEF"], overseas: ["#7A4FC9", "#F1EBFC"], web: ["#1E7C4B", "#E8F6EE"] };
+  var m = map[platform] || map.wechat;
+  var label = PLATFORM_NAME[platform] || platform;
+  if (platform === "overseas" && overseas) label += "·" + overseas;
+  return '<span style="font-size:11px;font-weight:700;color:' + m[0] + ';background:' + m[1] + ';border-radius:5px;padding:0 6px">' + esc(label) + "</span>";
+}
+
 function renderWeek() {
-  var ws = state.weekStart, td = todayStr(), editable = canEdit();
+  var ws = state.weekStart, td = todayStr(), editable = canEdit(), pt = state.platform;
   document.getElementById("weekLabel").textContent = ws.slice(0, 4) + "年" + (+ws.slice(5, 7)) + "月" + (+ws.slice(8, 10)) + "日 - " + (+addDays(ws, 6).slice(5, 7)) + "月" + (+addDays(ws, 6).slice(8, 10)) + "日";
   var map = {};
-  var list = entriesOfWeek(ws);
-  document.getElementById("weekCount").textContent = "共 " + list.length + " 条，已发布 " + weekStats(ws).done + " 条";
+  var list = entriesOfWeek(ws, pt);
+  var st = weekStats(ws);
+  document.getElementById("weekCount").textContent = PLATFORM_NAME[pt] + " 共 " + list.length + " 条，已发 " + st.done + " 条";
   for (var i = 0; i < list.length; i++) {
-    var e = list[i];
-    (map[e.date] = map[e.date] || []).push(e);
+    var p = list[i];
+    (map[p.s.date] = map[p.s.date] || []).push(p);
   }
   var h = "";
   for (var d = 0; d < 7; d++) {
@@ -1442,20 +1550,22 @@ function renderWeek() {
     h += '<div class="day-col' + (ds === td ? " is-today" : "") + '">'
       + '<div class="day-head' + (ds === td ? " is-today" : "") + '"><span class="d-name">' + WD[d] + '</span><span class="d-date">' + ds.slice(5) + '</span><span class="d-cnt">' + items.length + "</span></div>";
     for (var j = 0; j < items.length; j++) {
-      var e2 = items[j];
-      var warn = e2.status !== "已发布" && ds < td ? '<div class="e-flag warn">逾期未发布</div>' : "";
+      var pr = items[j], e2 = pr.e, s2 = pr.s;
+      var warn = !s2.done && e2.status !== "已发布" && ds < td ? '<div class="e-flag warn">逾期未发</div>' : "";
       var acts = editable
         ? '<div class="e-act">'
-          + '<button class="rk" data-need-edit data-act="dayup" data-id="' + e2.id + '"' + (j === 0 ? " disabled" : "") + ' title="上移（头条/二条标签会跟着换）">↑</button>'
-          + '<button class="rk" data-need-edit data-act="daydown" data-id="' + e2.id + '"' + (j === items.length - 1 ? " disabled" : "") + ' title="下移（头条/二条标签会跟着换）">↓</button>'
-          + '<button class="btn xs" data-need-edit data-act="unschedule" data-id="' + e2.id + '" title="清空日期，退回备选池末尾">退回备选</button>'
+          + '<button class="rk" data-need-edit data-act="dayup" data-id="' + e2.id + '"' + (j === 0 ? " disabled" : "") + ' title="上移（位置标签会跟着换）">↑</button>'
+          + '<button class="rk" data-need-edit data-act="daydown" data-id="' + e2.id + '"' + (j === items.length - 1 ? " disabled" : "") + ' title="下移（位置标签会跟着换）">↓</button>'
+          + '<button class="btn xs" data-need-edit data-act="unschedule" data-id="' + e2.id + '" data-pt="' + pt + '" data-date="' + s2.date + '" title="只移除' + PLATFORM_NAME[pt] + '这条排期，其他平台不受影响">退回备选</button>'
           + "</div>"
         : "";
-      h += '<div class="e-card' + (e2.status === "已发布" ? " st-done" : "") + '" data-id="' + e2.id + '">'
-        + '<span class="e-slot">' + esc(e2.slot || "位置未定") + "</span>"
+      var doneCls = (s2.done || e2.status === "已发布") ? " st-done" : "";
+      var overseasTag = (pt === "overseas" && s2.overseas) ? '<span class="chip">' + esc(s2.overseas) + "</span>" : "";
+      h += '<div class="e-card' + doneCls + '" data-id="' + e2.id + '">'
+        + '<span class="e-slot">' + esc(s2.slot || "位置未定") + "</span>"
         + '<div class="e-title">' + esc(e2.title) + "</div>"
-        + '<div class="e-meta"><span class="e-unit">' + esc(e2.unit || "未填") + "</span>" + chChips(e2) + "</div>"
-        + '<div style="margin-top:5px">' + statusBadge(e2.status) + "</div>" + warn + acts + "</div>";
+        + '<div class="e-meta"><span class="e-unit">' + esc(e2.unit || "未填") + "</span>" + overseasTag + chChips(e2) + "</div>"
+        + '<div style="margin-top:5px">' + (s2.done ? '<span style="font-size:11px;font-weight:700;color:var(--green)">✓ 已发布</span>' : statusBadge(e2.status)) + "</div>" + warn + acts + "</div>";
     }
     h += (editable ? '<button class="day-add" data-need-edit data-add-date="' + ds + '">+ 添加</button>' : "") + "</div>";
   }
@@ -1549,12 +1659,36 @@ function movePoolBefore(dragId, targetId) {
 
 /* --- 排期 <-> 备选 互转 --- */
 function nowStamp() { return new Date().toISOString().slice(0, 16).replace("T", " "); }
+/* 移除某一个平台的排期（一稿多投时其他平台保留）；全部排期都没了才回备选池 */
+function unscheduleOne(id, platform, date, silent) {
+  var e = byId(id);
+  if (!e || !Array.isArray(e.schedules)) return false;
+  var before = e.schedules.length;
+  e.schedules = e.schedules.filter(function (s) {
+    return !(s.platform === platform && (!date || s.date === date));
+  });
+  if (e.schedules.length === before) return false;
+  if (!e.schedules.length) e.status = "备选";
+  e.updated = nowStamp();
+  syncLegacy(e);
+  if (!e.schedules.length) {
+    var list = backlogEntries();
+    var i = poolIndexOf(list, id);
+    if (i >= 0) { list.splice(i, 1); list.push(e); }
+    renumberPool(list);
+  }
+  saveEntries();
+  if (!silent) refreshAll();
+  return true;
+}
 function unschedule(id, silent) {
   var e = byId(id);
-  if (!e || !e.date) return false;
-  e.date = "";
+  if (!e || !Array.isArray(e.schedules)) return false;
+  if (!e.schedules.length) return false;
+  e.schedules = [];
   e.status = "备选";
   e.updated = nowStamp();
+  syncLegacy(e);
   var list = backlogEntries();
   var i = poolIndexOf(list, id);
   if (i >= 0) { list.splice(i, 1); list.push(e); }
@@ -1563,11 +1697,25 @@ function unschedule(id, silent) {
   if (!silent) refreshAll();
   return true;
 }
-function askUnschedule(id) {
+function askUnschedule(id, platform, date) {
   var e = byId(id);
   if (!e) return;
-  askConfirm("退回备选池", "把《" + (e.title.length > 22 ? e.title.slice(0, 22) + "…" : e.title) + "》移回备选池？",
-    "会清空它的发布日期（" + e.date + "），状态改为「备选」，并排到备选池末尾；内容、单位、备注全部保留。之后可用 ⇈ ↑ 调整优先级。",
+  var short = e.title.length > 22 ? e.title.slice(0, 22) + "…" : e.title;
+  if (platform && date) {
+    var label = PLATFORM_NAME[platform] || platform;
+    var left = e.schedules.filter(function (s) { return !(s.platform === platform && s.date === date); }).length;
+    var sub = "只移除「" + label + " " + date + "」这条排期" + (left ? ("；其他 " + left + " 条平台排期保留") : "；它将没有排期，回到备选池末尾") + "。内容、单位、备注全部保留。";
+    askConfirm("退回备选池", "把《" + short + "》在" + label + "上的排期退回？", sub, function () {
+      if (unscheduleOne(id, platform, date)) {
+        if (document.getElementById("mask").classList.contains("show")) closeModal();
+        refreshAll();
+        toast(left ? "已移除" + label + "的排期" : "已退回备选池（排在队尾）");
+      }
+    });
+    return;
+  }
+  askConfirm("退回备选池", "把《" + short + "》移回备选池？",
+    "会清空它在所有平台的排期，状态改为「备选」，并排到备选池末尾；内容、单位、备注全部保留。之后可用 ⇈ ↑ 调整优先级。",
     function () {
       if (unschedule(id)) {
         if (document.getElementById("mask").classList.contains("show")) closeModal();
@@ -1652,28 +1800,100 @@ function renderChk(selected) {
   }
   box.innerHTML = h;
 }
+/* 排期行：平台 + 日期 + 位置 + 海媒细分（仅海媒行显示） */
+function schedRowHtml(s) {
+  s = s || {};
+  var ptOpts = "", i;
+  for (i = 0; i < PLATFORMS.length; i++) {
+    var p = PLATFORMS[i];
+    ptOpts += '<option value="' + p.key + '"' + ((s.platform || "wechat") === p.key ? " selected" : "") + ">" + p.name + "</option>";
+  }
+  var slotOpts = '<option value="">未定</option>';
+  var slots = ["头条", "二条", "三条", "四条", "其他"];
+  for (i = 0; i < slots.length; i++) slotOpts += '<option' + (s.slot === slots[i] ? " selected" : "") + ">" + slots[i] + "</option>";
+  var osOpts = '<option value="">未细分</option>';
+  for (i = 0; i < OVERSEAS_OPTS.length; i++) osOpts += '<option' + (s.overseas === OVERSEAS_OPTS[i] ? " selected" : "") + ">" + esc(OVERSEAS_OPTS[i]) + "</option>";
+  return '<div class="sched-row"' + (s.done ? ' data-done="1"' : "") + '>'
+    + '<select class="fS-pt">' + ptOpts + "</select>"
+    + '<input type="date" class="fS-date" value="' + esc(s.date || "") + '">'
+    + '<select class="fS-slot">' + slotOpts + "</select>"
+    + '<select class="fS-os"' + ((s.platform || "wechat") === "overseas" ? "" : ' style="display:none"') + ">" + osOpts + "</select>"
+    + '<button class="btn xs fS-del" type="button" title="删除这条排期">✕</button>'
+    + "</div>";
+}
+function renderSchedRows(schedules) {
+  var box = document.getElementById("fScheds");
+  var h = "";
+  var arr = schedules && schedules.length ? schedules : [];
+  for (var i = 0; i < arr.length; i++) h += schedRowHtml(arr[i]);
+  box.innerHTML = h;
+}
+function collectSchedRows() {
+  var rows = document.querySelectorAll("#fScheds .sched-row"), out = [], dropped = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    var pt = r.querySelector(".fS-pt").value;
+    var date = r.querySelector(".fS-date").value;
+    if (!date) { dropped++; continue; } /* 没填日期的行视为无效 */
+    out.push({
+      platform: pt, date: date,
+      slot: r.querySelector(".fS-slot").value,
+      overseas: pt === "overseas" ? r.querySelector(".fS-os").value : "",
+      done: r.getAttribute("data-done") === "1"
+    });
+  }
+  return { list: out, dropped: dropped };
+}
+function bindSchedRowEvents(container) {
+  container.addEventListener("change", function (ev) {
+    var row = ev.target.closest(".sched-row");
+    if (!row) return;
+    if (ev.target.classList.contains("fS-pt")) {
+      var os = row.querySelector(".fS-os");
+      if (os) os.style.display = ev.target.value === "overseas" ? "" : "none";
+    }
+  });
+  container.addEventListener("click", function (ev) {
+    var del = ev.target.closest(".fS-del");
+    if (del) del.closest(".sched-row").remove();
+  });
+}
+/* 平台标签切换（唯一入口：改状态 → refreshAll） */
+function setPtTab(pt) {
+  state.platform = pt;
+  try { localStorage.setItem(LS_TAB, pt); } catch (e) { /* ignore */ }
+  var tabs = document.querySelectorAll("#ptabs .ptab");
+  for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle("on", tabs[i].getAttribute("data-pt") === pt);
+  var tt = document.getElementById("ptTitle");
+  if (tt) tt.textContent = PLATFORM_NAME[pt] + " · 本周排期（周一至周日）";
+  refreshAll();
+}
 function openModal(id, presetDate) {
   var ro = !canEdit();
   state.editingId = id || null;
   var e = id ? byId(id) : null;
   document.getElementById("mTitle").firstChild.textContent = ro ? "查看选题" : (e ? "编辑选题" : "新增选题");
   document.getElementById("btnDelete").style.display = (e && !ro) ? "" : "none";
-  document.getElementById("btnToPool").style.display = (e && e.date && !ro) ? "" : "none";
+  document.getElementById("btnToPool").style.display = (e && Array.isArray(e.schedules) && e.schedules.length && !ro) ? "" : "none";
   document.getElementById("btnSave").style.display = ro ? "none" : "";
-  var dis = ["fDate", "fStatus", "fTitle", "fSlot", "fUnit", "fNote", "fReq", "fOpinion"], di;
+  document.getElementById("btnAddSched").style.display = ro ? "none" : "";
+  var dis = ["fStatus", "fTitle", "fUnit", "fNote", "fReq", "fOpinion"], di;
   for (di = 0; di < dis.length; di++) document.getElementById(dis[di]).disabled = ro;
-  document.getElementById("fDate").value = e ? (e.date || "") : (presetDate || "");
   document.getElementById("fStatus").value = e ? e.status : (presetDate ? "待准备" : "备选");
   document.getElementById("fTitle").value = e ? e.title : "";
-  document.getElementById("fSlot").value = e ? (e.slot || "") : "";
   document.getElementById("fUnit").value = e ? (e.unit || "") : "";
   document.getElementById("fNote").value = e ? (e.note || "") : "";
   document.getElementById("fReq").value = e ? (e.request || "") : "";
   document.getElementById("fOpinion").value = e ? (e.opinion || "") : "";
   renderChk(e && e.channels ? e.channels : []);
+  var scheds = e && Array.isArray(e.schedules) ? JSON.parse(JSON.stringify(e.schedules)) : [];
+  if (!e && presetDate) scheds = [{ platform: state.platform, date: presetDate, slot: "", overseas: "", done: false }];
+  renderSchedRows(scheds);
+  var srows = document.querySelectorAll("#fScheds select, #fScheds input, #fScheds button");
+  for (di = 0; di < srows.length; di++) srows[di].disabled = ro;
   document.getElementById("mHint").textContent = ro
     ? "只读模式：只有输入编辑密码的人能改。其他人打开链接看到的是同一份云端最新数据。"
-    : (e ? ("最后更新：" + (e.updated || "-")) : "备选选题可不填日期；填写日期后建议将状态改为「待准备」。");
+    : (e ? ("最后更新：" + (e.updated || "-")) : "备选选题可不加排期；加了排期建议将状态改为「待准备」。同一题目可加多行排到不同平台（一稿多投）。");
   document.getElementById("mask").classList.add("show");
   if (!e && !ro) restoreDraft();
 }
@@ -1715,10 +1935,13 @@ function saveFromModal() {
   if (!guard()) return;
   var title = document.getElementById("fTitle").value.trim();
   if (!title) { toast("请填写内容 / 题目"); document.getElementById("fTitle").focus(); return; }
-  var date = document.getElementById("fDate").value;
   var status = document.getElementById("fStatus").value;
-  if (date && status === "备选") status = "待准备";
-  if (!date && status !== "备选") status = "备选";
+  var collected = collectSchedRows();
+  var scheds = collected.list;
+  if (collected.dropped) toast("有 " + collected.dropped + " 行排期没填日期，已忽略");
+  if (scheds.length && status === "备选") status = "待准备";
+  if (!scheds.length && status !== "备选") status = "备选";
+  /* 平台去重提示：同一平台同一天重复排期会合并提示 */
   var chs = [];
   var chips = document.querySelectorAll("#fChannels .chk.on");
   for (var i = 0; i < chips.length; i++) chs.push(chips[i].getAttribute("data-ch"));
@@ -1726,16 +1949,17 @@ function saveFromModal() {
   if (state.editingId) {
     var e = byId(state.editingId);
     if (e) {
-      var hadDate = !!e.date;
-      e.date = date; e.status = status; e.title = title;
-      e.slot = document.getElementById("fSlot").value;
+      var hadScheds = Array.isArray(e.schedules) && e.schedules.length > 0;
+      e.schedules = scheds;
+      e.status = status; e.title = title;
       e.unit = document.getElementById("fUnit").value.trim();
       e.channels = chs;
       e.note = document.getElementById("fNote").value.trim();
       e.request = document.getElementById("fReq").value.trim();
       e.opinion = document.getElementById("fOpinion").value.trim();
       e.updated = nowStamp();
-      if (hadDate && !date) {
+      syncLegacy(e);
+      if (hadScheds && !scheds.length) {
         var lb = backlogEntries(), pi = poolIndexOf(lb, e.id);
         if (pi >= 0) { lb.splice(pi, 1); lb.push(e); }
         renumberPool(lb);
@@ -1744,8 +1968,7 @@ function saveFromModal() {
   } else {
     state.entries.push({
       id: "e" + now.toString(36) + Math.random().toString(36).slice(2, 7),
-      date: date, status: status, title: title,
-      slot: document.getElementById("fSlot").value,
+      schedules: scheds, status: status, title: title,
       unit: document.getElementById("fUnit").value.trim(),
       channels: chs,
       note: document.getElementById("fNote").value.trim(),
@@ -1753,11 +1976,13 @@ function saveFromModal() {
       opinion: document.getElementById("fOpinion").value.trim(),
       created: now, updated: ""
     });
+    var ne = state.entries[state.entries.length - 1];
+    syncLegacy(ne);
   }
   saveEntries();
   closeModal();
   refreshAll();
-  toast("已保存");
+  toast("已保存" + (scheds.length ? "（" + scheds.length + " 条平台排期）" : "（备选）"));
 }
 function deleteEditing() {
   var id = state.editingId;
@@ -1784,12 +2009,12 @@ function exportJson() {
   toast("已导出 JSON 备份");
 }
 function exportCsv() {
-  var head = ["发布日期", "星期", "内容", "发布位置", "责任单位", "发布渠道", "状态", "内容备注", "通讯员诉求", "编辑意见"];
+  var head = ["发布日期", "星期", "平台", "海媒细分", "内容", "发布位置", "责任单位", "发布渠道", "状态", "内容备注", "通讯员诉求", "编辑意见"];
   var rows = [head];
-  var list = state.entries.slice().sort(function (a, b) { return (a.date || "9999") < (b.date || "9999") ? -1 : 1; });
-  for (var i = 0; i < list.length; i++) {
-    var e = list[i];
-    rows.push([e.date || "", e.date ? weekdayOf(e.date) : "备选", e.title, e.slot || "", e.unit || "", (e.channels || []).join("+"), e.status, e.note || "", e.request || "", e.opinion || ""]);
+  var pairs = allSchedulePairs();
+  for (var i = 0; i < pairs.length; i++) {
+    var p = pairs[i], e = p.e, s = p.s;
+    rows.push([s.date, weekdayOf(s.date), PLATFORM_NAME[s.platform] || "", s.overseas || "", e.title, s.slot || "", e.unit || "", (e.channels || []).join("+"), s.done || e.status === "已发布" ? "已发布" : (e.status || ""), e.note || "", e.request || "", e.opinion || ""]);
   }
   var csv = "\uFEFF" + rows.map(function (r) {
     return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(",");
@@ -1948,18 +2173,34 @@ function downloadBlob(bytes, filename, mime) {
   a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
-function xlsxRows(list, withSeq) {
-  var head = ["序号", "发布日期", "星期", "内容 / 题目", "发布位置", "责任单位", "发布渠道", "状态", "内容备注", "通讯员诉求", "编辑意见", "最后更新"];
+/* 一条选题的多平台排期展开成多行：每行 = 一次发布 */
+function expandRows(list, withSeq) {
+  var head = ["序号", "发布日期", "星期", "平台", "海媒细分", "内容 / 题目", "发布位置", "责任单位", "发布渠道", "状态", "内容备注", "通讯员诉求", "编辑意见", "最后更新"];
   var rows = [head];
+  var n = 0;
   for (var i = 0; i < list.length; i++) {
-    var e = list[i];
+    var p = list[i], e = p.e, s = p.s;
     rows.push([
-      (withSeq ? i + 1 : ""), e.date || "备选", e.date ? weekdayOf(e.date) : "—",
-      e.title || "", e.slot || "", e.unit || "", (e.channels || []).join(" + "), e.status || "",
+      (withSeq ? ++n : ""), s.date, weekdayOf(s.date),
+      PLATFORM_NAME[s.platform] || s.platform || "",
+      s.overseas || "",
+      e.title || "", s.slot || "", e.unit || "", (e.channels || []).join(" + "),
+      s.done || e.status === "已发布" ? "已发布" : (e.status || ""),
       e.note || "", e.request || "", e.opinion || "", e.updated || ""
     ]);
   }
   return rows;
+}
+/* 全部排期（按日期排序，跨平台） */
+function allSchedulePairs() {
+  var out = [];
+  for (var i = 0; i < state.entries.length; i++) {
+    var e = state.entries[i];
+    if (!Array.isArray(e.schedules)) migrateEntry(e);
+    for (var j = 0; j < e.schedules.length; j++) if (e.schedules[j].date) out.push({ e: e, s: e.schedules[j] });
+  }
+  out.sort(function (a, b) { return a.s.date < b.s.date ? -1 : 1; });
+  return out;
 }
 function poolXlsxRows(list) {
   var head = ["优先级", "内容 / 题目", "责任单位", "发布渠道", "状态", "内容备注", "通讯员诉求", "编辑意见", "最后更新"];
@@ -1973,17 +2214,17 @@ function poolXlsxRows(list) {
 function exportXlsx() {
   try {
     var ws = state.weekStart;
-    var weekList = entriesOfWeek(ws).slice().sort(function (a, b) { return (a.date || "") < (b.date || "") ? -1 : 1; });
-    var allDated = state.entries.filter(function (e) { return !!e.date; }).sort(function (a, b) { return (a.date || "") < (b.date || "") ? -1 : 1; });
+    var weekPairs = entriesOfWeek(ws, null).sort(function (a, b) { return a.s.date < b.s.date ? -1 : 1; });
+    var allDated = allSchedulePairs();
     var pool = backlogEntries();
     var sheets = [
-      { name: "本周排期(" + ws.slice(5).replace("-", "") + "-" + addDays(ws, 6).slice(5).replace("-", "") + ")", rows: xlsxRows(weekList, true), widths: [6, 12, 8, 46, 12, 12, 18, 10, 34, 30, 30, 16] },
-      { name: "全部排期", rows: xlsxRows(allDated, true), widths: [6, 12, 8, 46, 12, 12, 18, 10, 34, 30, 30, 16] },
+      { name: "本周排期(" + ws.slice(5).replace("-", "") + "-" + addDays(ws, 6).slice(5).replace("-", "") + ")", rows: expandRows(weekPairs, true), widths: [6, 12, 8, 12, 12, 46, 12, 12, 18, 10, 34, 30, 30, 16] },
+      { name: "全部排期", rows: expandRows(allDated, true), widths: [6, 12, 8, 12, 12, 46, 12, 12, 18, 10, 34, 30, 30, 16] },
       { name: "备选选题池", rows: poolXlsxRows(pool), widths: [8, 46, 12, 18, 10, 34, 30, 30, 16] }
     ];
     var bytes = buildXlsx(sheets);
-    downloadBlob(bytes, "微信选题看板_" + ws.replace(/-/g, "") + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    toast("已导出 Excel：" + weekList.length + " 条本周排期 + " + allDated.length + " 条全部排期 + " + pool.length + " 条备选");
+    downloadBlob(bytes, "港科大广州选题表_" + ws.replace(/-/g, "") + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    toast("已导出 Excel：" + weekPairs.length + " 条本周排期 + " + allDated.length + " 条全部排期 + " + pool.length + " 条备选");
   } catch (err) {
     toast("导出 Excel 失败：" + err.message);
   }
@@ -1997,6 +2238,7 @@ function importJson(file) {
       if (!Array.isArray(arr)) throw new Error("格式不对");
       askConfirm("导入恢复", "将导入 " + arr.length + " 条记录，并覆盖当前全部数据。", "建议先点「导出备份」保存当前数据。", function () {
         state.entries = arr;
+        migrateAll();
         saveEntries();
         refreshAll();
         toast("导入成功，共 " + arr.length + " 条");
@@ -2217,6 +2459,15 @@ function init() {
   state.weekStart = mondayOf(todayStr());
   loadCfg();
   loadEntries();
+  /* 恢复上次选中的平台标签 */
+  try {
+    var savedPt = localStorage.getItem(LS_TAB);
+    if (savedPt && PLATFORM_NAME[savedPt]) state.platform = savedPt;
+  } catch (e) { /* ignore */ }
+  var tabs0 = document.querySelectorAll("#ptabs .ptab");
+  for (var t0 = 0; t0 < tabs0.length; t0++) tabs0[t0].classList.toggle("on", tabs0[t0].getAttribute("data-pt") === state.platform);
+  var tt0 = document.getElementById("ptTitle");
+  if (tt0) tt0.textContent = PLATFORM_NAME[state.platform] + " · 本周排期（周一至周日）";
   /* 本机编辑版（强制本机锁 + 无内嵌快照）＝你本人的编辑台：放行编辑状态，才能自动写回 GitHub */
   if (window.PUB_FORCE_STATIC && !window.PUB_DATA) { auth.editable = true; }
 
@@ -2278,18 +2529,34 @@ function init() {
     if (!btn) return;
     var e = byId(btn.getAttribute("data-id"));
     if (!e) return;
-    if (btn.getAttribute("data-act") === "publish") {
+    var act = btn.getAttribute("data-act");
+    if (act === "pubone") {
       if (!guard()) return;
+      var pt = btn.getAttribute("data-pt"), dt = btn.getAttribute("data-date");
+      var arr = schedsOf(e, pt);
+      for (var i = 0; i < arr.length; i++) if (arr[i].date === dt) arr[i].done = true;
       e.status = "已发布";
       e.updated = nowStamp();
-      saveEntries(); refreshAll(); toast("已标记为发布");
-    } else if (btn.getAttribute("data-act") === "unschedule") {
+      syncLegacy(e);
+      saveEntries(); refreshAll();
+      toast("已标记发布：" + (PLATFORM_NAME[pt] || pt) + " " + dt);
+    } else if (act === "unschedule") {
       ev.stopPropagation();
       if (!guard()) return;
-      askUnschedule(e.id);
+      askUnschedule(e.id, btn.getAttribute("data-pt"), btn.getAttribute("data-date"));
     } else {
       openModal(e.id);
     }
+  });
+  /* 平台标签切换 */
+  document.getElementById("ptabs").addEventListener("click", function (ev) {
+    var t = ev.target.closest(".ptab");
+    if (t && t.getAttribute("data-pt") !== state.platform) setPtTab(t.getAttribute("data-pt"));
+  });
+  /* 编辑弹窗：排期行增删 */
+  bindSchedRowEvents(document.getElementById("fScheds"));
+  document.getElementById("btnAddSched").addEventListener("click", function () {
+    document.getElementById("fScheds").insertAdjacentHTML("beforeend", schedRowHtml({ platform: state.platform }));
   });
   document.getElementById("weekGrid").addEventListener("click", function (ev) {
     var add = ev.target.closest("button[data-add-date]");
@@ -2297,7 +2564,7 @@ function init() {
     var mv = ev.target.closest("button[data-act='dayup'],button[data-act='daydown']");
     if (mv) { ev.stopPropagation(); if (!guard()) return; moveDay(mv.getAttribute("data-id"), mv.getAttribute("data-act") === "dayup" ? -1 : 1); return; }
     var un = ev.target.closest("button[data-act='unschedule']");
-    if (un) { ev.stopPropagation(); if (!guard()) return; askUnschedule(un.getAttribute("data-id")); return; }
+    if (un) { ev.stopPropagation(); if (!guard()) return; askUnschedule(un.getAttribute("data-id"), un.getAttribute("data-pt"), un.getAttribute("data-date")); return; }
     var card = ev.target.closest(".e-card");
     if (card) openModal(card.getAttribute("data-id"));
   });
@@ -2314,10 +2581,13 @@ function init() {
       if (!guard()) return;
       var e = byId(btn.getAttribute("data-id"));
       if (e) {
-        e.date = addDays(state.weekStart, 6);
+        if (!Array.isArray(e.schedules)) migrateEntry(e);
+        var pt = state.platform;
+        e.schedules.push({ platform: pt, date: addDays(state.weekStart, 6), slot: "", overseas: pt === "overseas" ? "" : "", done: false });
         if (e.status === "备选") e.status = "待准备";
+        syncLegacy(e);
         saveEntries(); refreshAll();
-        toast("已暂排到周日 " + e.date + "，点击卡片可改日期");
+        toast("已暂排到" + PLATFORM_NAME[pt] + " " + e.date.slice(5) + "（周日），点击卡片可改日期和平台");
       }
       return;
     }
